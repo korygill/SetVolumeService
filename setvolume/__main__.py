@@ -1,6 +1,8 @@
 """
 python -m setvolume 0          set volume now (0–100)
 python -m setvolume serve      quiet-hours loop + http://127.0.0.1:7654/
+python -m setvolume ignore     tell the running service to skip quiet hours
+python -m setvolume resume     cancel ignore
 python -m setvolume nssm …     install / start / stop the Windows service
 """
 
@@ -9,7 +11,38 @@ from __future__ import annotations
 import argparse
 import sys
 
-from . import apply, nssm_ctl, service, settings
+from . import apply, client, nssm_ctl, service, settings
+
+
+def _cmd_ignore(argv: list[str]) -> int:
+    default = settings.int_env(
+        "VOLUME_SNOOZE_MINUTES", settings.DEFAULT_SNOOZE_MINUTES
+    )
+    minutes = default
+    if argv:
+        try:
+            minutes = int(argv[0])
+        except ValueError:
+            print("minutes must be an integer (0 resumes quiet hours).", file=sys.stderr)
+            return 2
+    data = client.request("/snooze", {"minutes": str(minutes)})
+    if minutes <= 0:
+        print("Quiet hours resumed.")
+        return 0
+    if data.get("ignoring"):
+        print(
+            f"Ignoring quiet hours until {data.get('snooze_until_local')} local "
+            f"({data.get('snooze_remaining')} left)."
+        )
+        return 0
+    print("Ignore did not stick. Is the service running?", file=sys.stderr)
+    return 1
+
+
+def _cmd_resume() -> int:
+    client.request("/snooze", {"minutes": "0"})
+    print("Quiet hours resumed.")
+    return 0
 
 
 def _add_serve_flags(parser: argparse.ArgumentParser) -> None:
@@ -42,6 +75,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if argv and argv[0] == "nssm":
         return nssm_ctl.main(argv[1:])
+
+    if argv and argv[0] in ("ignore", "jam", "snooze"):
+        return _cmd_ignore(argv[1:])
+
+    if argv and argv[0] in ("resume", "unsnooze"):
+        return _cmd_resume()
 
     if argv and argv[0] in ("serve", "service"):
         parser = argparse.ArgumentParser(

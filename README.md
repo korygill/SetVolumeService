@@ -17,9 +17,20 @@ This repo is the public example. The original script still exists as a one-shot 
 
 - **Manual:** `python -m setvolume 0` (or any level 0–100). Speaks the change when it can, same behavior as the old script.
 - **Service:** about every 60 seconds, if the clock is inside quiet hours, set volume to the configured level (default **0**). Does not have to fire on `:00`.
-- **Status:** [http://127.0.0.1:7654/](http://127.0.0.1:7654/) — localhost only. Button to apply the quiet level immediately.
+- **Status:** [http://127.0.0.1:7654/](http://127.0.0.1:7654/) — localhost only. Button to apply the quiet level immediately. Buttons to **ignore** quiet hours for 15 / 30 / 60 minutes (or resume).
+- **Ignore:** while a snooze is active the loop still ticks every minute, but it **does not** change the volume. Hitting ignore again restarts the timer from now. Pulse still applies the quiet level if you want silence immediately.
 
 Outside the window the service **does nothing** to the volume (so daytime listening is untouched). Pulse / the button always applies the quiet level, which is useful for testing.
+
+Jenkins used to re-mute every few minutes if you rolled the volume back up after 11. This loop is about once a minute, which is worse if you are still listening. Ignore is the friendly way out:
+
+```text
+python -m setvolume ignore
+python -m setvolume ignore 30
+python -m setvolume resume
+```
+
+`ignore` / `jam` / `snooze` talk to the running service on localhost (they do not set the volume themselves). Cap is 24 hours.
 
 ## Schedule (not cron)
 
@@ -32,6 +43,7 @@ Overnight windows are awkward in cron (two lines, midnight wrap). This service u
 | `VOLUME_END` | `06:00` | End (exclusive). `23:00`–`06:00` wraps midnight |
 | `VOLUME_LEVEL` | `0` | Target percent |
 | `VOLUME_INTERVAL` | `60` | Seconds between checks |
+| `VOLUME_SNOOZE_MINUTES` | `15` | Default for `python -m setvolume ignore` |
 | `VOLUME_TZ` | empty | Empty = machine local time; or an IANA name such as `America/Los_Angeles` |
 
 `MoTuWeThFrSaSu` is Monday–Sunday. Omit days you do not want, e.g. `MoTuWeThFr` for weeknights only. A window that starts Friday 23:00 still covers Saturday 01:00 even if Saturday is not listed, so overnight does not drop at midnight.
@@ -108,6 +120,7 @@ setvolume/
   schedule.py    quiet window
   service.py     1-minute loop
   http_app.py    localhost status
+  client.py      CLI talk to the running service (ignore / resume)
   nssm_ctl.py    nssm install/start/stop
   log_policy.py  rotate + prune
 ```

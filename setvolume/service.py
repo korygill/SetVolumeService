@@ -47,6 +47,7 @@ def enforce_quiet(speak_change: bool) -> dict:
 
 def one_cycle(window: QuietWindow, force: bool, speak_change: bool) -> dict:
     state.bump("cycles")
+    ignoring = state.expire_snooze()
     state.update(
         last_cycle_utc=state.utc_now_iso(),
         in_quiet_hours=window.covers(),
@@ -54,7 +55,14 @@ def one_cycle(window: QuietWindow, force: bool, speak_change: bool) -> dict:
         enforcing=True,
     )
     try:
-        if force or window.covers():
+        if force:
+            return enforce_quiet(speak_change)
+        if ignoring:
+            state.bump("skipped")
+            left = state.snapshot().get("snooze_remaining") or "a bit"
+            print(f"Ignoring quiet hours ({left} left); leaving volume unchanged.")
+            return {"ok": True, "changed": False, "reason": "ignoring"}
+        if window.covers():
             return enforce_quiet(speak_change)
         state.bump("skipped")
         print("Outside quiet hours; leaving volume unchanged.")
